@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="lo">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ລະບົບສ້າງໃບຍ້ອງຍໍແບບດ່ວນ (Certificate Mail Merge)</title>
+    <!-- Tailwind CSS ສຳລັບການອອກແບບໜ້າຕາ -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Lao:wght@400;600&display=swap');
+        body {
+            font-family: 'Noto Sans Lao', sans-serif;
+            background-color: #f3f4f6;
+        }
+        #canvasContainer {
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            background: white;
+            overflow: hidden;
+            position: relative;
+            display: inline-block;
+        }
+        #dragBox {
+            position: absolute;
+            border: 2px dashed #3b82f6;
+            background-color: rgba(59, 130, 246, 0.2);
+            color: #1e3a8a;
+            font-weight: bold;
+            padding: 2px 8px;
+            cursor: move;
+            user-select: none;
+            white-space: nowrap;
+            display: none;
+            border-bottom: 3px solid #dc2626; /* ເສັ້ນສີແດງສະແດງເຖິງຖານຂອງຕົວໜັງສື (Baseline) */
+            z-index: 10;
+        }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3b82f6;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+            vertical-align: middle;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-blue-700 text-white p-4 shadow-md flex justify-between items-center z-10">
+        <div>
+            <h1 class="text-2xl font-bold">ລະບົບສ້າງໃບຍ້ອງຍໍແບບດ່ວນ (Mail Merge)</h1>
+            <p class="text-sm text-blue-200">ອັບໂຫຼດ PDF ແມ່ແບບ, ເພີ່ມ Excel ລາຍຊື່, ແລະ ສົ່ງອອກເປັນ Zip</p>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <div class="flex flex-1 overflow-hidden">
+        
+        <!-- Sidebar Controls -->
+        <div class="w-80 bg-white p-5 border-r shadow-lg overflow-y-auto flex flex-col gap-6 z-10">
+            
+            <!-- ຂັ້ນຕອນທີ 1: PDF -->
+            <div class="bg-blue-50 p-4 rounded-lg border border-blue-100">
+                <h2 class="font-bold text-lg mb-2 text-blue-800 flex items-center">
+                    <span class="bg-blue-600 text-white rounded-full w-6 h-6 flex justify-center items-center mr-2 text-sm">1</span> 
+                    ອັບໂຫຼດແມ່ແບບ PDF
+                </h2>
+                <input type="file" id="pdfUpload" accept="application/pdf" class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-100 file:text-blue-700 hover:file:bg-blue-200 cursor-pointer"/>
+            </div>
+
+            <!-- ຂັ້ນຕອນທີ 2: Excel -->
+            <div class="bg-green-50 p-4 rounded-lg border border-green-100">
+                <h2 class="font-bold text-lg mb-2 text-green-800 flex items-center">
+                    <span class="bg-green-600 text-white rounded-full w-6 h-6 flex justify-center items-center mr-2 text-sm">2</span> 
+                    ອັບໂຫຼດ Excel ລາຍຊື່
+                </h2>
+                <p class="text-xs text-gray-600 mb-2">ລະບົບຈະອ່ານຂໍ້ມູນຈາກ<b>ຖັນ (Column) ທຳອິດ</b></p>
+                <input type="file" id="excelUpload" accept=".xlsx, .xls, .csv" class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-green-100 file:text-green-700 hover:file:bg-green-200 cursor-pointer"/>
+                <div id="nameListPreview" class="mt-3 text-sm text-gray-700 hidden">
+                    ລາຍຊື່ທີ່ພົບ: <span id="nameCount" class="font-bold text-green-700">0</span> ຊື່
+                </div>
+            </div>
+
+            <!-- ຂັ້ນຕອນທີ 3: ຕັ້ງຄ່າ Font -->
+            <div class="bg-orange-50 p-4 rounded-lg border border-orange-100">
+                <h2 class="font-bold text-lg mb-2 text-orange-800 flex items-center">
+                    <span class="bg-orange-600 text-white rounded-full w-6 h-6 flex justify-center items-center mr-2 text-sm">3</span> 
+                    ຕັ້ງຄ່າຕົວໜັງສື
+                </h2>
+                <div class="space-y-3">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">ຮູບແບບຟອນ (Font)</label>
+                        <select id="fontFamily" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2 focus:border-blue-500 focus:ring-blue-500 sm:text-sm">
+                            <option value="NotoSansLao">Noto Sans Lao (ຮອງຮັບລາວ)</option>
+                            <option value="PhetsarathOT">Phetsarath OT (ຮອງຮັບລາວ)</option>
+                            <option value="TimesRoman">Times New Roman (ອັງກິດ)</option>
+                            <option value="Calibri">Calibri / Sans-serif (ອັງກິດ)</option>
+                            <option value="Custom">ອັບໂຫຼດຟອນເອງ (.ttf)</option>
+                        </select>
+                    </div>
+                    <div class="flex gap-4">
+                        <div class="flex-1">
+                            <label class="block text-sm font-medium text-gray-700">ຂະໜາດ</label>
+                            <input type="number" id="fontSize" value="24" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2 focus:border-blue-500 focus:ring-blue-500 sm:text-sm">
+                        </div>
+                        <div class="flex-1">
+                            <label class="block text-sm font-medium text-gray-700">ຮູບແບບ</label>
+                            <div class="flex gap-2 mt-1">
+                                <button id="btnBold" class="w-10 h-10 flex items-center justify-center rounded border bg-white text-gray-700 font-bold hover:bg-gray-200 transition-colors">B</button>
+                                <button id="btnItalic" class="w-10 h-10 flex items-center justify-center rounded border bg-white text-gray-700 italic hover:bg-gray-200 transition-colors" style="font-family: serif;">I</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">ສີຕົວໜັງສື (Hex)</label>
+                        <div class="flex items-center gap-2 mt-1">
+                            <input type="color" id="fontColorPicker" value="#000000" class="h-8 w-8 cursor-pointer rounded-md border">
+                            <input type="text" id="fontColor" value="#000000" class="block w-full rounded-md border-gray-300 shadow-sm border p-2 focus:border-blue-500 focus:ring-blue-500 sm:text-sm uppercase">
+                        </div>
+                    </div>
+                    <div id="customFontDiv" class="hidden">
+                        <label class="block text-sm font-medium text-gray-700">ໄຟລ໌ຟອນ (.ttf) <span class="text-xs font-normal text-gray-500"></span></label>
+                        <input type="file" id="fontUpload" accept=".ttf,.otf" class="mt-1 block w-full text-xs text-gray-500 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:bg-orange-100 file:text-orange-700 hover:file:bg-orange-200">
+                    </div>
+                </div>
+            </div>
+
+            <!-- ຂັ້ນຕອນທີ 4: Generate -->
+            <div class="mt-auto">
+                <button id="generateBtn" disabled class="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed text-white font-bold py-3 px-4 rounded-lg shadow transition duration-200 flex items-center justify-center">
+                    <span>ສ້າງ ແລະ ດາວໂຫຼດ (Export Zip)</span>
+                </button>
+                <div id="statusText" class="text-sm text-center mt-2 text-gray-600 font-medium h-5"></div>
+            </div>
+
+        </div>
+
+        <!-- Canvas Preview Area -->
+        <div class="flex-1 bg-gray-200 p-8 overflow-auto flex justify-center items-start">
+            <div id="canvasWrapper" class="relative shadow-2xl bg-white hidden">
+                <!-- PDF Render ຈະຢູ່ທີ່ນີ້ -->
+                <canvas id="pdfCanvas"></canvas>
+                <!-- ກ່ອງສຳລັບລາກວາງຕຳແໜ່ງ -->
+                <div id="dragBox">ລາຍຊື່ຈະສະແດງຢູ່ບ່ອນນີ້</div>
+            </div>
+            
+            <!-- ຂໍ້ຄວາມກ່ອນອັບໂຫຼດ -->
+            <div id="emptyState" class="h-full flex flex-col items-center justify-center text-gray-400">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-24 w-24 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                <p class="text-xl">ກະລຸນາອັບໂຫຼດ PDF ແມ່ແບບເພື່ອເລີ່ມຕົ້ນ</p>
+                <p class="text-sm mt-2">ຫຼັງຈາກອັບໂຫຼດແລ້ວ ທ່ານສາມາດລາກກ່ອງຂໍ້ຄວາມເພື່ອຈັດຕຳແໜ່ງໄດ້</p>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Libraries (CDN) -->
+    <!-- PDF.js ສຳລັບສະແດງຜົນ PDF ເທິງໜ້າຈໍ -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';</script>
+    
+    <!-- pdf-lib ສຳລັບການຂຽນຕົວໜັງສືລົງ PDF ແລະ ສ້າງ PDF ໃໝ່ -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+    <!-- fontkit ຈຳເປັນສຳລັບ pdf-lib ໃນການໃຊ້ Custom Fonts (.ttf) -->
+    <script src="https://unpkg.com/@pdf-lib/fontkit@0.0.4/dist/fontkit.umd.js"></script>
+    
+    <!-- SheetJS ສຳລັບອ່ານໄຟລ໌ Excel -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    
+    <!-- JSZip & FileSaver ສຳລັບຫຸ້ມຫໍ່ໄຟລ໌ທັງໝົດແລ້ວດາວໂຫຼດບາດດຽວ -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+
+    <script>
+        // --- ຕົວປ່ຽນ Global ---
+        let originalPdfBytes = null;
+        let pdfPageWidth = 0;
+        let pdfPageHeight = 0;
+        let namesArray = [];
+        let customFontBytes = null;
+        
+        let isTextBold = false;
+        let isTextItalic = false;
+        const fontBuffers = {
+            NotoSansLao_Regular: null,
+            NotoSansLao_Bold: null,
+            PhetsarathOT: null
+        };
+        
+        const canvas = document.getElementById('pdfCanvas');
+        const ctx = canvas.getContext('2d');
+        const wrapper = document.getElementById('canvasWrapper');
+        const dragBox = document.getElementById('dragBox');
+        const emptyState = document.getElementById('emptyState');
+        const generateBtn = document.getElementById('generateBtn');
+        const statusText = document.getElementById('statusText');
+
+        // --- ໂຫຼດ Font ພາສາລາວເປັນຄ່າເລີ່ມຕົ້ນ ---
+        async function fetchFontBuffer(url) {
+            try {
+                const response = await fetch(url);
+                if(response.ok) return await response.arrayBuffer();
+            } catch (error) {
+                console.warn("ບໍ່ສາມາດໂຫຼດ Font ຈາກ:", url);
+            }
+            return null;
+        }
+
+        async function loadDefaultLaoFont() {
+            // Noto Sans Lao 
+            fontBuffers.NotoSansLao_Regular = await fetchFontBuffer('https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts/unhinted/ttf/NotoSansLao/NotoSansLao-Regular.ttf');
+            fontBuffers.NotoSansLao_Bold = await fetchFontBuffer('https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts/unhinted/ttf/NotoSansLao/NotoSansLao-Bold.ttf');
+            // Phetsarath OT
+            fontBuffers.PhetsarathOT = await fetchFontBuffer('https://cdn.jsdelivr.net/gh/wisesight/phetsarath-ot@master/PhetsarathOT.ttf');
+            
+            // Set default fallback
+            if(fontBuffers.NotoSansLao_Regular) customFontBytes = fontBuffers.NotoSansLao_Regular;
+        }
+        loadDefaultLaoFont();
+
+        // --- 1. ຈັດການ ອັບໂຫຼດ PDF ---
+        document.getElementById('pdfUpload').addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = async function(evt) {
+                originalPdfBytes = evt.target.result;
+                renderPdfPreview(originalPdfBytes);
+                checkReadyState();
+            };
+            reader.readAsArrayBuffer(file);
+        });
+
+        async function renderPdfPreview(pdfData) {
+            try {
+                const loadingTask = pdfjsLib.getDocument({ data: pdfData });
+                const pdf = await loadingTask.promise;
+                const page = await pdf.getPage(1); // ເອົາໜ້າທຳອິດ
+
+                // ໃຊ້ scale ເພື່ອໃຫ້ພາບຄົມຊັດເທິງໜ້າຈໍ
+                const scale = 1.5; 
+                const viewport = page.getViewport({ scale: scale });
+
+                canvas.width = viewport.width;
+                canvas.height = viewport.height;
+                
+                // ເກັບຄ່າຂະໜາດ PDF ແທ້ໆ (scale 1.0) ໄວ້ຄິດໄລ່ຕອນ Export
+                const originalViewport = page.getViewport({ scale: 1.0 });
+                pdfPageWidth = originalViewport.width;
+                pdfPageHeight = originalViewport.height;
+
+                const renderContext = {
+                    canvasContext: ctx,
+                    viewport: viewport
+                };
+                
+                emptyState.classList.add('hidden');
+                wrapper.classList.remove('hidden');
+                
+                await page.render(renderContext).promise;
+
+                // ສະແດງ ແລະ ຈັດວາງກ່ອງ Drag & Drop
+                dragBox.style.display = 'block';
+                updateDragBoxStyle();
+                
+                // ວາງໄວ້ເຄິ່ງກາງເລີ່ມຕົ້ນ
+                dragBox.style.left = (canvas.width / 2 - dragBox.offsetWidth / 2) + 'px';
+                dragBox.style.top = (canvas.height / 2) + 'px';
+
+            } catch (error) {
+                alert("ເກີດຂໍ້ຜິດພາດໃນການອ່ານ PDF: " + error.message);
+            }
+        }
+
+        // --- 2. ຈັດການ ອັບໂຫຼດ Excel ---
+        document.getElementById('excelUpload').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                const data = new Uint8Array(evt.target.result);
+                const workbook = XLSX.read(data, {type: 'array'});
+                const firstSheetName = workbook.SheetNames[0];
+                const worksheet = workbook.Sheets[firstSheetName];
+                
+                // ອ່ານຂໍ້ມູນແບບ 2D array
+                const json = XLSX.utils.sheet_to_json(worksheet, {header: 1});
+                
+                namesArray = [];
+                // ດຶງສະເພາະຖັນທຳອິດ (index 0) ທີ່ບໍ່ວ່າງເປົ່າ
+                for(let i=0; i<json.length; i++) {
+                    const row = json[i];
+                    if(row && row[0] !== undefined && row[0] !== null && String(row[0]).trim() !== '') {
+                        // ຂ້າມແຖວທຳອິດຖ້າຄິດວ່າເປັນ Header 
+                        // (ໃນທີ່ນີ້ຈະຖືວ່າທຸກແຖວເປັນຊື່, ຖ້າຢາກໃຫ້ຂ້າມ header ໃຫ້ກວດສອບເພີ່ມເຕີມ)
+                        const nameStr = String(row[0]).trim();
+                        if(i === 0 && (nameStr.includes("ຊື່") || nameStr.toLowerCase().includes("name"))) {
+                            continue; // ຂ້າມ Header ຖ້າພົບຄຳວ່າ "ຊື່" ຫຼື "name"
+                        }
+                        namesArray.push(nameStr);
+                    }
+                }
+
+                const nameListPreview = document.getElementById('nameListPreview');
+                const nameCount = document.getElementById('nameCount');
+                
+                nameCount.textContent = namesArray.length;
+                nameListPreview.classList.remove('hidden');
+                
+                if(namesArray.length === 0) {
+                    alert("ບໍ່ພົບລາຍຊື່ໃນຖັນທຳອິດຂອງໄຟລ໌ Excel!");
+                }
+                
+                checkReadyState();
+            };
+            reader.readAsArrayBuffer(file);
+        });
+
+        // --- 3. ຈັດການ Font Upload (Optional) ---
+        document.getElementById('fontUpload').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                customFontBytes = evt.target.result;
+                alert("ອັບໂຫຼດຟອນສຳເລັດແລ້ວ!");
+            };
+            reader.readAsArrayBuffer(file);
+        });
+
+        // --- ຈັດການການຕັ້ງຄ່າ Font Style ---
+        const fontSizeInput = document.getElementById('fontSize');
+        const fontColorInput = document.getElementById('fontColor');
+        const fontColorPicker = document.getElementById('fontColorPicker');
+        const fontFamilySelect = document.getElementById('fontFamily');
+        const btnBold = document.getElementById('btnBold');
+        const btnItalic = document.getElementById('btnItalic');
+        const customFontDiv = document.getElementById('customFontDiv');
+
+        fontFamilySelect.addEventListener('change', (e) => {
+            if (e.target.value === 'Custom') {
+                customFontDiv.classList.remove('hidden');
+            } else {
+                customFontDiv.classList.add('hidden');
+            }
+            updateDragBoxStyle();
+        });
+
+        btnBold.addEventListener('click', () => {
+            isTextBold = !isTextBold;
+            btnBold.classList.toggle('bg-blue-100', isTextBold);
+            btnBold.classList.toggle('border-blue-500', isTextBold);
+            updateDragBoxStyle();
+        });
+
+        btnItalic.addEventListener('click', () => {
+            isTextItalic = !isTextItalic;
+            btnItalic.classList.toggle('bg-blue-100', isTextItalic);
+            btnItalic.classList.toggle('border-blue-500', isTextItalic);
+            updateDragBoxStyle();
+        });
+
+        function updateDragBoxStyle() {
+            // ການປັບຂະໜາດ Font ໃຫ້ສອດຄ່ອງກັບການ Scale ຂອງ Canvas
+            const scale = canvas.width / pdfPageWidth;
+            const size = parseFloat(fontSizeInput.value) * scale;
+            dragBox.style.fontSize = size + 'px';
+            dragBox.style.color = fontColorInput.value;
+            
+            // ປັບຄວາມໜາ ແລະ ອຽງ
+            dragBox.style.fontWeight = isTextBold ? 'bold' : 'normal';
+            dragBox.style.fontStyle = isTextItalic ? 'italic' : 'normal';
+            
+            // ປັບຮູບແບບ Font ຕາມການເລືອກ
+            const ff = fontFamilySelect.value;
+            if (ff === 'NotoSansLao') dragBox.style.fontFamily = "'Noto Sans Lao', sans-serif";
+            else if (ff === 'PhetsarathOT') dragBox.style.fontFamily = "'Phetsarath OT', 'Noto Sans Lao', sans-serif";
+            else if (ff === 'TimesRoman') dragBox.style.fontFamily = "'Times New Roman', serif";
+            else if (ff === 'Calibri') dragBox.style.fontFamily = "Calibri, Helvetica, sans-serif";
+            else dragBox.style.fontFamily = "inherit";
+        }
+
+        fontSizeInput.addEventListener('input', updateDragBoxStyle);
+        fontColorPicker.addEventListener('input', (e) => {
+            fontColorInput.value = e.target.value.toUpperCase();
+            updateDragBoxStyle();
+        });
+        fontColorInput.addEventListener('input', (e) => {
+            fontColorPicker.value = e.target.value;
+            updateDragBoxStyle();
+        });
+
+        // --- ລະບົບ Drag & Drop ສຳລັບກ່ອງຂໍ້ຄວາມ ---
+        let isDragging = false;
+        let dragStartX, dragStartY;
+        let initialLeft, initialTop;
+
+        dragBox.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            dragStartX = e.clientX;
+            dragStartY = e.clientY;
+            initialLeft = dragBox.offsetLeft;
+            initialTop = dragBox.offsetTop;
+            dragBox.style.cursor = 'grabbing';
+            e.preventDefault();
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            
+            const dx = e.clientX - dragStartX;
+            const dy = e.clientY - dragStartY;
+            
+            let newLeft = initialLeft + dx;
+            let newTop = initialTop + dy;
+            
+            // ປ້ອງກັນບໍ່ໃຫ້ລາກອອກນອກ Canvas
+            if (newLeft < 0) newLeft = 0;
+            if (newTop < 0) newTop = 0;
+            if (newLeft + dragBox.offsetWidth > wrapper.offsetWidth) newLeft = wrapper.offsetWidth - dragBox.offsetWidth;
+            if (newTop + dragBox.offsetHeight > wrapper.offsetHeight) newTop = wrapper.offsetHeight - dragBox.offsetHeight;
+            
+            dragBox.style.left = newLeft + 'px';
+            dragBox.style.top = newTop + 'px';
+        });
+
+        window.addEventListener('mouseup', () => {
+            isDragging = false;
+            dragBox.style.cursor = 'move';
+        });
+
+        // --- ກວດສອບກ່ອນປົດລັອກປຸ່ມ Export ---
+        function checkReadyState() {
+            if (originalPdfBytes && namesArray.length > 0) {
+                generateBtn.disabled = false;
+            } else {
+                generateBtn.disabled = true;
+            }
+        }
+
+        // --- Utility ສຳລັບປ່ຽນສີ Hex ເປັນ RGB ໃນ pdf-lib ---
+        function hexToRgb(hex) {
+            const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+            return result ? {
+                r: parseInt(result[1], 16) / 255,
+                g: parseInt(result[2], 16) / 255,
+                b: parseInt(result[3], 16) / 255
+            } : { r: 0, g: 0, b: 0 };
+        }
+
+        // --- 4. ຂະບວນການສ້າງ PDF ແລະ Zip (Mail Merge) ---
+        generateBtn.addEventListener('click', async () => {
+            if (!originalPdfBytes || namesArray.length === 0) return;
+
+            try {
+                generateBtn.disabled = true;
+                const originalBtnText = generateBtn.innerHTML;
+                
+                const zip = new JSZip();
+                
+                // ການຄິດໄລ່ຈຸດ X, Y ຈາກໜ້າຈໍ ໄປສູ່ພິກັດຂອງ PDF
+                const scaleX = pdfPageWidth / wrapper.offsetWidth;
+                const scaleY = pdfPageHeight / wrapper.offsetHeight;
+                
+                const pdfFontSize = parseFloat(fontSizeInput.value);
+                const colorObj = hexToRgb(fontColorInput.value);
+                
+                const pdfX = dragBox.offsetLeft * scaleX;
+                const pdfY = pdfPageHeight - ((dragBox.offsetTop + dragBox.offsetHeight) * scaleY);
+
+                const { PDFDocument, rgb, StandardFonts } = PDFLib;
+                const ff = fontFamilySelect.value;
+
+                // ໂຫຼດ PDF ແມ່ແບບຄັ້ງດຽວເພື່ອຄວາມໄວ, ແຕ່ເຮົາຈະ copy ມັນໃນ loop
+                for (let i = 0; i < namesArray.length; i++) {
+                    const name = namesArray[i];
+                    
+                    statusText.innerHTML = `<span class="loader"></span> ກຳລັງສ້າງ... ${i + 1} / ${namesArray.length} (${name})`;
+                    await new Promise(resolve => setTimeout(resolve, 10));
+
+                    const pdfDoc = await PDFDocument.load(originalPdfBytes);
+                    pdfDoc.registerFontkit(fontkit);
+                    
+                    let pdfFont;
+                    
+                    // ການຕັ້ງຄ່າ Font ເຂົ້າໃນ PDF-Lib
+                    if (ff === 'TimesRoman') {
+                        if (isTextBold && isTextItalic) pdfFont = await pdfDoc.embedFont(StandardFonts.TimesRomanBoldItalic);
+                        else if (isTextBold) pdfFont = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);
+                        else if (isTextItalic) pdfFont = await pdfDoc.embedFont(StandardFonts.TimesRomanItalic);
+                        else pdfFont = await pdfDoc.embedFont(StandardFonts.TimesRoman);
+                    } 
+                    else if (ff === 'Calibri') {
+                        if (isTextBold && isTextItalic) pdfFont = await pdfDoc.embedFont(StandardFonts.HelveticaBoldOblique);
+                        else if (isTextBold) pdfFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+                        else if (isTextItalic) pdfFont = await pdfDoc.embedFont(StandardFonts.HelveticaOblique);
+                        else pdfFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
+                    }
+                    else if (ff === 'NotoSansLao') {
+                        let bytes = isTextBold && fontBuffers.NotoSansLao_Bold ? fontBuffers.NotoSansLao_Bold : fontBuffers.NotoSansLao_Regular;
+                        if (!bytes && customFontBytes) bytes = customFontBytes;
+                        if (!bytes) throw new Error("ບໍ່ສາມາດໂຫຼດ Noto Sans Lao ໄດ້, ກະລຸນາລອງອັບໂຫຼດໄຟລ໌ TTF ດ້ວຍຕົວເອງ.");
+                        pdfFont = await pdfDoc.embedFont(bytes);
+                    }
+                    else if (ff === 'PhetsarathOT') {
+                        let bytes = fontBuffers.PhetsarathOT;
+                        if (!bytes && customFontBytes) bytes = customFontBytes;
+                        if (!bytes) {
+                            alert("ບໍ່ສາມາດດຶງ Phetsarath OT ອັດຕະໂນມັດໄດ້, ກະລຸນາເລືອກ 'ອັບໂຫຼດຟອນເອງ' ແລ້ວເລືອກໄຟລ໌ .ttf");
+                            throw new Error("Missing Font");
+                        }
+                        pdfFont = await pdfDoc.embedFont(bytes);
+                    }
+                    else if (ff === 'Custom') {
+                        if (!customFontBytes) {
+                            alert("ກະລຸນາເລືອກອັບໂຫຼດໄຟລ໌ Font (.ttf) ກ່ອນກົດສ້າງ PDF.");
+                            throw new Error("Missing Custom Font");
+                        }
+                        pdfFont = await pdfDoc.embedFont(customFontBytes);
+                    }
+
+                    const pages = pdfDoc.getPages();
+                    const firstPage = pages[0];
+
+                    // ແຕ້ມຕົວໜັງສື
+                    firstPage.drawText(name, {
+                        x: pdfX,
+                        y: pdfY,
+                        size: pdfFontSize,
+                        font: pdfFont,
+                        color: rgb(colorObj.r, colorObj.g, colorObj.b),
+                    });
+
+                    // ບັນທຶກເປັນໄຟລ໌
+                    const pdfBytes = await pdfDoc.save();
+                    
+                    // ຕັ້ງຊື່ໄຟລ໌ (ລຶບຕົວອັກສອນພິເສດທີ່ອາດເຮັດໃຫ້ຊື່ໄຟລ໌ error)
+                    const safeName = name.replace(/[/\\?%*:|"<>]/g, '-');
+                    zip.file(`Certificate_${safeName}.pdf`, pdfBytes);
+                }
+
+                statusText.innerHTML = `<span class="loader"></span> ກຳລັງບີບອັດເປັນ Zip... ກະລຸນາລໍຖ້າ`;
+                await new Promise(resolve => setTimeout(resolve, 50));
+
+                const content = await zip.generateAsync({ type: "blob" });
+                saveAs(content, "Certificates.zip");
+
+                statusText.innerHTML = `<span class="text-green-600 font-bold">ສຳເລັດແລ້ວ! ດາວໂຫຼດ Certificates.zip ແລ້ວ.</span>`;
+                generateBtn.innerHTML = originalBtnText;
+                generateBtn.disabled = false;
+
+                // ລຶບຂໍ້ຄວາມແຈ້ງເຕືອນຫຼັງຈາກ 5 ວິນາທີ
+                setTimeout(() => {
+                    if (statusText.innerHTML.includes("ສຳເລັດແລ້ວ")) {
+                        statusText.innerHTML = "";
+                    }
+                }, 5000);
+
+            } catch (error) {
+                console.error(error);
+                alert("ເກີດຂໍ້ຜິດພາດໃນການສ້າງ PDF: " + error.message);
+                generateBtn.disabled = false;
+                statusText.innerHTML = "";
+            }
+        });
+
+    </script>
+</body>
+</html>
